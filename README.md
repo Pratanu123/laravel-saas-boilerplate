@@ -1,144 +1,105 @@
-# Laravel SaaS Boilerplate 🚀
+# Laravel SaaS Boilerplate
 
-A modern, scalable SaaS boilerplate built on **Laravel 12**, powered by **Docker**, **MySQL**, **Redis**, and **OAuth2 authentication** using **Laravel Passport**.
+A production-minded Laravel 12 starter for multi-tenant SaaS APIs.
 
-> ✅ Perfect for bootstrapping your next SaaS product, admin dashboard, or multi-tenant platform.  
-> Built by [Pratanu Khajanchi](https://github.com/pratanu-k) — Senior Backend Engineer with 6+ years experience in Laravel, Golang, and real-time systems.
+Built by [Pratanu Khajanchi](https://github.com/pratanu123) — backend engineer (8+ years) focused on Laravel, Golang, and distributed systems.
 
----
+## Stack
 
-## ⚙️ Tech Stack
+- Laravel 12 / PHP 8.2+
+- MySQL + Redis via Laravel Sail
+- OAuth2 API auth with Laravel Passport (personal access tokens)
+- RBAC with Spatie Laravel Permission
+- Shared-database multi-tenancy (`tenant_id` + tenant context)
+- Service / repository boundaries for auth and tenant-aware user access
+- PHPUnit feature coverage + GitHub Actions CI
 
-- **Framework**: Laravel 12 (PHP 8.2+)
-- **Auth**: OAuth2 with Laravel Passport
-- **Database**: MySQL (via Docker)
-- **Cache/Queue**: Redis
-- **Permissions**: Spatie Laravel Permission (RBAC)
-- **Multi-Tenancy**: Scoped via `tenant_id`
-- **Containers**: Docker + Laravel Sail
-- **CI/CD**: GitHub Actions (coming soon)
-- **Frontend**: Laravel Blade (clean admin scaffolding)
+## Requirements
 
----
-
-## 🚀 Getting Started
-
-### 🐳 Requirements
-
-- Docker Desktop (macOS/Windows)
+- Docker Desktop
 - Git
-- No local PHP/MySQL installation needed
 
-### 🔧 Setup
+Composer dependencies are installed inside Sail after the first container bootstrap.
+
+## Quick start
 
 ```bash
-git clone https://github.com/pratanu-k/laravel-saas-boilerplate.git
+git clone https://github.com/pratanu123/laravel-saas-boilerplate.git
 cd laravel-saas-boilerplate
+
+# Bootstrap vendor once (needed before Sail can build)
+docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html laravelsail/php84-composer:latest composer install --ignore-platform-reqs
 
 cp .env.example .env
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan key:generate
 ./vendor/bin/sail artisan migrate --seed
 ./vendor/bin/sail artisan passport:install
-Visit the app at: http://localhost
+```
 
-🔐 Authentication
-OAuth2 via Laravel Passport:
+App URL: [http://localhost](http://localhost)
 
-POST /oauth/token for access token
+Seeded admin user:
 
-Supports: Password Grant, Client Credentials
+- Email: `test@example.com`
+- Password: `password`
+- Tenant: `acme`
 
-Token scopes and guards extendable
+## API
 
-Includes sample AuthController for:
+Base path: `/api/v1`
 
-Register (/api/register)
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| POST | `/register` | No | Create a user on the default tenant and assign the `user` role |
+| POST | `/login` | No | Issue a Passport personal access token |
+| GET | `/me` | Bearer | Current user + roles + tenant |
+| POST | `/logout` | Bearer | Revoke the current access token |
 
-Login (/api/login)
-
-Get user (/api/me)
-
-Logout (/api/logout)
-
-🧱 Features
-✅ Dockerized Laravel 12 Setup
-
-✅ MySQL & Redis via Sail
-
-✅ OAuth2 Authentication (Passport)
-
-✅ Multi-tenancy via tenant_id scoped models
-
-✅ RBAC using Spatie Permissions
-
- Modular Services (User, Tenant, Billing)
-
- REST API + Swagger Docs
-
- CI Pipeline via GitHub Actions
-
- Seeders + Factories + Sample Tenants
-
-🧪 Testing
-bash
-Copy
-Edit
-./vendor/bin/sail test
-(PHPUnit configured — Pest optional)
-
-📂 Folder Structure
-
-app/
-├── Http/
-│   └── Controllers/Api/AuthController.php
-├── Models/User.php
-├── Models/Tenant.php
-├── Traits/BelongsToTenant.php
-routes/
-├── api.php
-├── web.php
-database/
-├── seeders/RoleSeeder.php
-├── seeders/TenantSeeder.php
-📄 License
-MIT — Free to use for personal and commercial projects.
-
-## 📦 Redis Setup & Testing
-
-This project uses Redis for:
-- ⚡ API caching
-- 📬 Queued jobs (emails, notifications)
-- 🔑 Session management (optional)
-
----
-
-### 🔥 Test Redis (via Docker)
-
-To connect to the Redis container:
+Example login:
 
 ```bash
-# Using Docker Compose (v2 syntax)
-docker compose exec redis redis-cli
+curl -X POST http://localhost/api/v1/login \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com","password":"password"}'
+```
 
-# OR with Laravel Sail
-./vendor/bin/sail exec redis redis-cli
+## Architecture notes
 
-👨‍💻 Maintainer
-Pratanu Khajanchi
-Senior Backend Engineer
-💼 PHP | Laravel | Golang | Kafka | Microservices
-🌍 PropTech | EdTech | InsurTech | Real-time Systems
+- **Tenancy**: `TenantContext` is set from the authenticated user via the `tenant` middleware. Models using `BelongsToTenant` are auto-scoped and auto-stamped with `tenant_id`.
+- **Auth**: Controllers stay thin. `AuthService` owns registration/login/logout. Validation lives in Form Requests; responses use `UserResource`.
+- **RBAC**: Roles `admin` and `user` are seeded. Extend with permissions/policies as product rules harden.
+- **Redis**: Default Sail `.env.example` uses Redis for cache, queue, and session. Override locally if needed.
 
+## Testing
 
-⭐ If you find this useful, give it a star!
-💬 Feel free to fork, contribute, or connect with me.
+```bash
+./vendor/bin/sail test
+# or, with local PHP:
+composer test
+```
 
----
+## Project layout
 
-## ✨ What Changed
-✅ Added **Multi-tenancy** details  
-✅ Mentioned **Role-Based Access Control** (RBAC)  
-✅ Updated folder structure to reflect new models/seeders  
-✅ Added `/api` routes and `AuthController` usage  
-✅ Updated migrate step to `--seed`  
+```text
+app/
+├── Http/
+│   ├── Controllers/Api/AuthController.php
+│   ├── Middleware/SetTenantFromAuth.php
+│   ├── Requests/Auth/
+│   └── Resources/UserResource.php
+├── Models/{User,Tenant}.php
+├── Repositories/{UserRepository,TenantRepository}.php
+├── Services/{AuthService,UserService}.php
+├── Support/TenantContext.php
+└── Traits/BelongsToTenant.php
+database/
+├── factories/
+└── seeders/{TenantSeeder,RoleSeeder,DatabaseSeeder}.php
+routes/api.php
+```
+
+## License
+
+MIT

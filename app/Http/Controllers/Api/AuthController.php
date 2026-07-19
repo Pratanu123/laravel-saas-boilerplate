@@ -3,40 +3,54 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RegisterRequest;
+use App\Http\Resources\UserResource;
 use App\Services\AuthService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
-    protected AuthService $authService;
-    public function register(Request $request)
+    public function __construct(private readonly AuthService $authService) {}
+
+    public function register(RegisterRequest $request): JsonResponse
     {
-        $user = $this->authService->register($request->all());
+        $user = $this->authService->register($request->validated());
 
         return response()->json([
             'message' => 'User registered successfully',
-            'user'    => $user
+            'user' => new UserResource($user),
         ], 201);
     }
 
-
-    public function login(Request $request)
+    public function login(LoginRequest $request): JsonResponse
     {
-        $http = new \GuzzleHttp\Client;
+        $result = $this->authService->login($request->validated());
 
-        $response = $http->post(config('app.url') . '/oauth/token', [
-            'form_params' => [
-                'grant_type'    => 'password',
-                'client_id'     => config('passport.client_id'),
-                'client_secret' => config('passport.client_secret'),
-                'username'      => $request->email,
-                'password'      => $request->password,
-                'scope'         => '',
-            ],
+        return response()->json([
+            'token_type' => $result['token_type'],
+            'access_token' => $result['access_token'],
+            'expires_in' => $result['expires_in'],
+            'user' => new UserResource($result['user']),
         ]);
+    }
 
-        return response()->json(json_decode((string) $response->getBody(), true));
+    public function me(Request $request): JsonResponse
+    {
+        $user = $request->user()->loadMissing('roles', 'tenant');
+
+        return response()->json([
+            'user' => new UserResource($user),
+        ]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $this->authService->logout($request->user());
+
+        return response()->json([
+            'message' => 'Logged out successfully',
+        ]);
     }
 }
