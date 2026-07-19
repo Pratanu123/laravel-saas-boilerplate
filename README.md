@@ -1,6 +1,6 @@
 # Laravel SaaS Boilerplate
 
-Engineer-to-engineer notes for a Laravel 13 multi-tenant API starter with billing, OpenAPI docs, and a landlord admin console.
+Engineer-to-engineer notes for a **Laravel 13** multi-tenant API starter with billing, OpenAPI docs, and a landlord admin console.
 
 Maintainer: [Pratanu Khajanchi](https://github.com/Pratanu123) (8+ years backend — Laravel, Golang, distributed systems).
 
@@ -18,9 +18,34 @@ Most “SaaS boilerplates” advertise tenancy, RBAC, billing, and docs — then
 
 This repo’s job is narrower and honest:
 
-> Give a senior Laravel engineer a **shared-database multi-tenant API** with auth, roles, tenant resolution, a billing boundary, generated OpenAPI, and a small admin UI — all runnable under Sail, with tests that fail if the wiring regresses.
+> Give a senior Laravel engineer a **shared-database multi-tenant API** on **Laravel 13 / PHP 8.3+** with auth, roles, tenant resolution, a billing boundary, generated OpenAPI, and a small admin UI — all runnable under Sail, with tests that fail if the wiring regresses.
 
 It is not a full product. It is a durable starting spine.
+
+---
+
+## Requirements
+
+| Requirement | Version |
+|-------------|---------|
+| PHP | **8.3+** (8.4 via Sail image) |
+| Laravel | **13.x** |
+| Composer | 2.x |
+| Docker Desktop | required for Sail |
+
+---
+
+## Stack (pinned intent)
+
+| Package | Constraint / role |
+|---------|-------------------|
+| `laravel/framework` | `^13.0` |
+| `laravel/passport` | `^13.7` — API personal access tokens |
+| `laravel/tinker` | `^3.0` |
+| `spatie/laravel-permission` | `^8.3` — RBAC |
+| `dedoc/scramble` | OpenAPI UI at `/docs/api` |
+| `phpunit/phpunit` | `^12.5` |
+| Sail | MySQL 8 + Redis 7 (cache / queue / session) |
 
 ---
 
@@ -44,7 +69,7 @@ It is not a full product. It is a durable starting spine.
 
 ```mermaid
 flowchart LR
-  Client[API client] --> Gateway[Laravel API /api/v1]
+  Client[API client] --> Gateway[Laravel 13 API /api/v1]
   Gateway --> Auth[Passport auth:api]
   Auth --> Resolve[ResolveTenant]
   Resolve --> Match[EnsureTenantMatchesUser]
@@ -123,6 +148,7 @@ Production: implement Price ID mapping inside `StripeBillingGateway`, set `BILLI
 git clone https://github.com/Pratanu123/laravel-saas-boilerplate.git
 cd laravel-saas-boilerplate
 
+# Bootstrap vendor (PHP 8.4 Sail composer image; app requires PHP 8.3+)
 docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html \
   laravelsail/php84-composer:latest composer install --ignore-platform-reqs
 
@@ -131,6 +157,9 @@ cp .env.example .env
 ./vendor/bin/sail artisan key:generate
 ./vendor/bin/sail artisan migrate --seed
 ./vendor/bin/sail artisan passport:install
+
+# Confirm stack
+./vendor/bin/sail artisan --version   # Laravel Framework 13.x
 ```
 
 | Surface | URL |
@@ -203,11 +232,12 @@ Auth is session-based (`auth` + `admin` middleware). API remains token-based.
 
 ## Design decisions (why this shape)
 
-1. **Shared DB tenancy first** — fastest path for most B2B SaaS; database-per-tenant can come later behind the same `TenantContext`.
-2. **Passport over Sanctum** — explicit OAuth2/token model for API products; Sanctum removed to avoid dual-auth confusion.
-3. **Billing gateway, not Cashier yet** — keep domain tables and tests green without Stripe credentials; Cashier can replace the gateway later without rewriting controllers.
-4. **Scramble for OpenAPI** — docs track real routes instead of rotting annotation blocks.
-5. **Thin admin UI in Blade** — enough for ops/demo; not a second SPA to maintain.
+1. **Laravel 13 baseline** — PHP 8.3+, current first-party package line (Passport 13 / Tinker 3 / PHPUnit 12), hyphenated cache/session prefixes, hardened cache unserialization defaults.
+2. **Shared DB tenancy first** — fastest path for most B2B SaaS; database-per-tenant can come later behind the same `TenantContext`.
+3. **Passport over Sanctum** — explicit OAuth2/token model for API products; Sanctum removed to avoid dual-auth confusion.
+4. **Billing gateway, not Cashier yet** — keep domain tables and tests green without Stripe credentials; Cashier can replace the gateway later without rewriting controllers.
+5. **Scramble for OpenAPI** — docs track real routes instead of rotting annotation blocks.
+6. **Thin admin UI in Blade** — enough for ops/demo; not a second SPA to maintain.
 
 ---
 
@@ -242,7 +272,7 @@ composer test
 composer lint
 ```
 
-GitHub Actions runs Pint + PHPUnit on PRs.
+GitHub Actions (PHP 8.4) runs Pint + PHPUnit 12 on PRs.
 
 ---
 
