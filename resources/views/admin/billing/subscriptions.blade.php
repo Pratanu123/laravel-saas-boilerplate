@@ -29,6 +29,6 @@
             @endforelse
         </tbody>
     </table>
-    <div class="pagination">{{ $subscriptions->links('pagination::simple-default') }}</div>
+    <div class="pagination">{{ $subscriptions->links('pagination::simple-bootstrap-3') }}</div>
 </div>
 @endsection

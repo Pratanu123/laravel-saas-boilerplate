@@ -25,6 +25,6 @@
             @endforeach
         </tbody>
     </table>
-    <div class="pagination">{{ $users->links('pagination::simple-default') }}</div>
+    <div class="pagination">{{ $users->links('pagination::simple-bootstrap-3') }}</div>
 </div>
 @endsection

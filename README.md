@@ -1,6 +1,6 @@
 # Laravel SaaS Boilerplate
 
-Engineer-to-engineer notes for a Laravel 12 multi-tenant API starter with billing, OpenAPI docs, and a landlord admin console.
+Engineer-to-engineer notes for a Laravel 13 multi-tenant API starter with billing, OpenAPI docs, and a landlord admin console.
 
 Maintainer: [Pratanu Khajanchi](https://github.com/Pratanu123) (8+ years backend — Laravel, Golang, distributed systems).
 
@@ -28,13 +28,13 @@ It is not a full product. It is a durable starting spine.
 
 | Area | Implementation |
 |------|----------------|
+| Runtime | Laravel 13 / PHP 8.3+, Sail (MySQL + Redis) |
 | Auth | Laravel Passport personal access tokens |
 | RBAC | Spatie Permission (`platform_admin`, `admin`, `user`) |
 | Tenancy | Shared DB + `tenant_id`, header/domain/subdomain resolution, mismatch checks, suspend |
 | Billing | Plans + subscriptions, `BillingGateway` (`fake` default, `stripe` stub) |
 | Docs | Scramble OpenAPI UI at `/docs/api` |
 | Admin | Session Blade console at `/admin` |
-| Runtime | Sail: MySQL + Redis (cache/queue/session) |
 
 ---
 
