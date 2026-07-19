@@ -19,11 +19,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'tenant_id' => $this->tenant_id,
             'roles' => $this->whenLoaded('roles', fn () => $this->getRoleNames()),
-            'tenant' => $this->whenLoaded('tenant', fn () => [
-                'id' => $this->tenant->id,
-                'name' => $this->tenant->name,
-                'slug' => $this->tenant->slug,
-            ]),
+            'tenant' => $this->whenLoaded('tenant', fn () => new TenantResource($this->tenant)),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

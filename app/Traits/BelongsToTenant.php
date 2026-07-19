@@ -25,7 +25,13 @@ trait BelongsToTenant
         });
 
         static::addGlobalScope('tenant', function (Builder $builder): void {
-            $tenantId = app(TenantContext::class)->id();
+            $context = app(TenantContext::class);
+
+            if ($context->isBypassed()) {
+                return;
+            }
+
+            $tenantId = $context->id();
 
             if ($tenantId !== null) {
                 $builder->where(
@@ -39,5 +45,17 @@ trait BelongsToTenant
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeForTenant(Builder $query, int $tenantId): Builder
+    {
+        return $query->withoutGlobalScope('tenant')->where(
+            $query->getModel()->getTable().'.tenant_id',
+            $tenantId
+        );
     }
 }

@@ -12,6 +12,11 @@ class TenantRepository
         return Tenant::query()->where('slug', $slug)->first();
     }
 
+    public function findByDomain(string $domain): ?Tenant
+    {
+        return Tenant::query()->where('domain', $domain)->first();
+    }
+
     public function findById(int $id): ?Tenant
     {
         return Tenant::query()->find($id);
@@ -22,9 +27,20 @@ class TenantRepository
         return Tenant::query()->create($data);
     }
 
+    /**
+     * @return \Illuminate\Database\Eloquent\Collection<int, Tenant>
+     */
+    public function all()
+    {
+        return Tenant::query()->orderBy('name')->get();
+    }
+
     public function getDefaultTenant(): Tenant
     {
-        $tenant = Tenant::query()->orderBy('id')->first();
+        $tenant = Tenant::query()
+            ->where('status', 'active')
+            ->orderBy('id')
+            ->first();
 
         if ($tenant === null) {
             throw new RuntimeException('No default tenant is available. Run database seeders first.');

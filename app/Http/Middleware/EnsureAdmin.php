@@ -2,21 +2,18 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-class SetTenantFromAuth
+class EnsureAdmin
 {
-    public function __construct(private readonly TenantContext $tenantContext) {}
-
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
-        if ($user?->tenant) {
-            $this->tenantContext->set($user->tenant);
+        if ($user === null || ! $user->hasAnyRole(['admin', 'platform_admin'])) {
+            abort(403, 'Admin access required.');
         }
 
         return $next($request);

@@ -1,34 +1,130 @@
 # Laravel SaaS Boilerplate
 
-A production-minded Laravel 12 starter for multi-tenant SaaS APIs.
+Engineer-to-engineer notes for a Laravel 12 multi-tenant API starter with billing, OpenAPI docs, and a landlord admin console.
 
-Built by [Pratanu Khajanchi](https://github.com/pratanu123) — backend engineer (8+ years) focused on Laravel, Golang, and distributed systems.
+Maintainer: [Pratanu Khajanchi](https://github.com/Pratanu123) (8+ years backend — Laravel, Golang, distributed systems).
 
-## Stack
+---
 
-- Laravel 12 / PHP 8.2+
-- MySQL + Redis via Laravel Sail
-- OAuth2 API auth with Laravel Passport (personal access tokens)
-- RBAC with Spatie Laravel Permission
-- Shared-database multi-tenancy (`tenant_id` + tenant context)
-- Service / repository boundaries for auth and tenant-aware user access
-- PHPUnit feature coverage + GitHub Actions CI
+## Problem statement
 
-## Requirements
+Most “SaaS boilerplates” advertise tenancy, RBAC, billing, and docs — then ship a skeleton where:
 
-- Docker Desktop
-- Git
+- autoload paths are wrong
+- registration cannot persist `tenant_id`
+- RBAC is called but not installed
+- Redis is in Docker but never selected
+- README oversells features that do not exist
 
-Composer dependencies are installed inside Sail after the first container bootstrap.
+This repo’s job is narrower and honest:
 
-## Quick start
+> Give a senior Laravel engineer a **shared-database multi-tenant API** with auth, roles, tenant resolution, a billing boundary, generated OpenAPI, and a small admin UI — all runnable under Sail, with tests that fail if the wiring regresses.
+
+It is not a full product. It is a durable starting spine.
+
+---
+
+## What you get
+
+| Area | Implementation |
+|------|----------------|
+| Auth | Laravel Passport personal access tokens |
+| RBAC | Spatie Permission (`platform_admin`, `admin`, `user`) |
+| Tenancy | Shared DB + `tenant_id`, header/domain/subdomain resolution, mismatch checks, suspend |
+| Billing | Plans + subscriptions, `BillingGateway` (`fake` default, `stripe` stub) |
+| Docs | Scramble OpenAPI UI at `/docs/api` |
+| Admin | Session Blade console at `/admin` |
+| Runtime | Sail: MySQL + Redis (cache/queue/session) |
+
+---
+
+## Architecture
+
+### Request path
+
+```mermaid
+flowchart LR
+  Client[API client] --> Gateway[Laravel API /api/v1]
+  Gateway --> Auth[Passport auth:api]
+  Auth --> Resolve[ResolveTenant]
+  Resolve --> Match[EnsureTenantMatchesUser]
+  Match --> Ctrl[Controller]
+  Ctrl --> Svc[Service]
+  Svc --> Repo[Repository / Eloquent]
+  Svc --> Bill[BillingGateway]
+  Repo --> DB[(MySQL)]
+  Bill --> Fake[FakeBillingGateway]
+  Bill --> Stripe[StripeBillingGateway stub]
+```
+
+### Tenancy model
+
+Shared database, row-level isolation via `tenant_id`.
+
+Resolution order in `ResolveTenant`:
+
+1. `X-Tenant-Id`
+2. `X-Tenant-Slug`
+3. exact `Host` match on `tenants.domain`
+4. subdomain → slug (skips `www` / `api` / `admin`)
+5. fallback: authenticated user’s tenant
+
+Then `EnsureTenantMatchesUser` rejects cross-tenant header spoofing unless the user has `platform_admin`.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant M as ResolveTenant
+  participant X as EnsureTenantMatchesUser
+  participant A as App
+
+  C->>M: Bearer + X-Tenant-Slug
+  M->>M: Load tenant / check active
+  M->>X: TenantContext set
+  X->>X: user.tenant_id == context?
+  alt mismatch and not platform_admin
+    X-->>C: 403 Tenant mismatch
+  else ok
+    X->>A: Controllers / services
+    A-->>C: JSON
+  end
+```
+
+### Billing boundary
+
+Controllers never talk to Stripe directly. `BillingService` owns subscribe/cancel; `BillingGateway` is swappable.
+
+```mermaid
+classDiagram
+  class BillingController
+  class BillingService
+  class BillingGateway {
+    <<interface>>
+    +subscribe(Tenant, Plan)
+    +cancel(providerSubscriptionId)
+  }
+  class FakeBillingGateway
+  class StripeBillingGateway
+
+  BillingController --> BillingService
+  BillingService --> BillingGateway
+  BillingGateway <|.. FakeBillingGateway
+  BillingGateway <|.. StripeBillingGateway
+```
+
+Local/CI: `BILLING_DRIVER=fake`.  
+Production: implement Price ID mapping inside `StripeBillingGateway`, set `BILLING_DRIVER=stripe`.
+
+---
+
+## Quick start (Sail)
 
 ```bash
-git clone https://github.com/pratanu123/laravel-saas-boilerplate.git
+git clone https://github.com/Pratanu123/laravel-saas-boilerplate.git
 cd laravel-saas-boilerplate
 
-# Bootstrap vendor once (needed before Sail can build)
-docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html laravelsail/php84-composer:latest composer install --ignore-platform-reqs
+docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/var/www/html" -w /var/www/html \
+  laravelsail/php84-composer:latest composer install --ignore-platform-reqs
 
 cp .env.example .env
 ./vendor/bin/sail up -d
@@ -37,68 +133,126 @@ cp .env.example .env
 ./vendor/bin/sail artisan passport:install
 ```
 
-App URL: [http://localhost](http://localhost)
+| Surface | URL |
+|---------|-----|
+| App | http://localhost |
+| Admin | http://localhost/admin/login |
+| Swagger UI | http://localhost/docs/api |
+| OpenAPI JSON | http://localhost/docs/api.json |
 
-Seeded admin user:
+Seeded operator:
 
 - Email: `test@example.com`
 - Password: `password`
-- Tenant: `acme`
+- Roles: `admin`, `platform_admin`
+- Tenant: `acme` (`acme.test`)
 
-## API
+---
 
-Base path: `/api/v1`
+## API surface (`/api/v1`)
 
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| POST | `/register` | No | Create a user on the default tenant and assign the `user` role |
-| POST | `/login` | No | Issue a Passport personal access token |
-| GET | `/me` | Bearer | Current user + roles + tenant |
-| POST | `/logout` | Bearer | Revoke the current access token |
+| Method | Path | Auth | Notes |
+|--------|------|------|-------|
+| POST | `/register` | no | Creates user on default active tenant + `user` role |
+| POST | `/login` | no | Returns PAT + user |
+| GET | `/me` | bearer | Current user/roles/tenant |
+| POST | `/logout` | bearer | Revokes current token |
+| GET | `/billing/plans` | no | Active plan catalog |
+| GET | `/billing/subscription` | bearer + tenant | Current subscription |
+| POST | `/billing/subscribe` | bearer + tenant | `{ "plan": "growth" }` |
+| POST | `/billing/cancel` | bearer + tenant | Cancels active subscription |
 
-Example login:
+Tenant headers (optional if user already belongs to tenant):
+
+```http
+X-Tenant-Slug: acme
+X-Tenant-Id: 1
+```
+
+Example:
 
 ```bash
-curl -X POST http://localhost/api/v1/login \
-  -H "Accept: application/json" \
+TOKEN=$(curl -s -X POST http://localhost/api/v1/login \
+  -H 'Accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"test@example.com","password":"password"}' | jq -r .access_token)
+
+curl -s http://localhost/api/v1/billing/plans -H "Accept: application/json" | jq
+
+curl -s -X POST http://localhost/api/v1/billing/subscribe \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-Tenant-Slug: acme" \
   -H "Content-Type: application/json" \
-  -d '{"email":"test@example.com","password":"password"}'
+  -d '{"plan":"growth"}' | jq
 ```
 
-## Architecture notes
+---
 
-- **Tenancy**: `TenantContext` is set from the authenticated user via the `tenant` middleware. Models using `BelongsToTenant` are auto-scoped and auto-stamped with `tenant_id`.
-- **Auth**: Controllers stay thin. `AuthService` owns registration/login/logout. Validation lives in Form Requests; responses use `UserResource`.
-- **RBAC**: Roles `admin` and `user` are seeded. Extend with permissions/policies as product rules harden.
-- **Redis**: Default Sail `.env.example` uses Redis for cache, queue, and session. Override locally if needed.
+## Admin UI
 
-## Testing
+Blade console for landlord operations (not a customer app):
 
-```bash
-./vendor/bin/sail test
-# or, with local PHP:
-composer test
-```
+- Dashboard counts
+- Tenant activate/suspend
+- Cross-tenant user directory
+- Plan + subscription inspection
+
+Auth is session-based (`auth` + `admin` middleware). API remains token-based.
+
+---
+
+## Design decisions (why this shape)
+
+1. **Shared DB tenancy first** — fastest path for most B2B SaaS; database-per-tenant can come later behind the same `TenantContext`.
+2. **Passport over Sanctum** — explicit OAuth2/token model for API products; Sanctum removed to avoid dual-auth confusion.
+3. **Billing gateway, not Cashier yet** — keep domain tables and tests green without Stripe credentials; Cashier can replace the gateway later without rewriting controllers.
+4. **Scramble for OpenAPI** — docs track real routes instead of rotting annotation blocks.
+5. **Thin admin UI in Blade** — enough for ops/demo; not a second SPA to maintain.
+
+---
 
 ## Project layout
 
 ```text
 app/
+├── Billing/                 # Fake + Stripe gateway boundary
 ├── Http/
-│   ├── Controllers/Api/AuthController.php
-│   ├── Middleware/SetTenantFromAuth.php
-│   ├── Requests/Auth/
-│   └── Resources/UserResource.php
-├── Models/{User,Tenant}.php
-├── Repositories/{UserRepository,TenantRepository}.php
-├── Services/{AuthService,UserService}.php
+│   ├── Controllers/Api|Admin
+│   ├── Middleware/          # ResolveTenant, match, admin
+│   ├── Requests/
+│   └── Resources/
+├── Models/                  # User, Tenant, Plan, Subscription
+├── Repositories/
+├── Services/                # Auth, Billing, TenantResolver, User
 ├── Support/TenantContext.php
 └── Traits/BelongsToTenant.php
-database/
-├── factories/
-└── seeders/{TenantSeeder,RoleSeeder,DatabaseSeeder}.php
-routes/api.php
+resources/views/admin/       # Landlord console
+routes/{api,web}.php
+tests/Feature/{Auth,Billing,Tenancy,Admin,Docs,Database}
 ```
+
+---
+
+## Testing / CI
+
+```bash
+./vendor/bin/sail test
+# or
+composer test
+composer lint
+```
+
+GitHub Actions runs Pint + PHPUnit on PRs.
+
+---
+
+## Extending
+
+- **Real Stripe**: map `plans.slug` → Price IDs in `StripeBillingGateway`, add webhook controller, set `BILLING_DRIVER=stripe`.
+- **Customer app UI**: keep `/admin` landlord-only; build tenant app separately against `/api/v1`.
+- **Harder tenancy**: add unique `(tenant_id, email)`, queue tenant stamping, and Octane-safe context reset.
+
+---
 
 ## License
 

@@ -9,14 +9,22 @@ class TenantSeeder extends Seeder
 {
     public function run(): void
     {
-        Tenant::query()->firstOrCreate(
+        Tenant::query()->updateOrCreate(
             ['slug' => 'acme'],
-            ['name' => 'Acme Inc']
+            [
+                'name' => 'Acme Inc',
+                'domain' => 'acme.test',
+                'status' => 'active',
+            ]
         );
 
-        Tenant::query()->firstOrCreate(
+        Tenant::query()->updateOrCreate(
             ['slug' => 'globex'],
-            ['name' => 'Globex Corp']
+            [
+                'name' => 'Globex Corp',
+                'domain' => 'globex.test',
+                'status' => 'active',
+            ]
         );
     }
 }

@@ -1,6 +1,8 @@
 <?php
 
-use App\Http\Middleware\SetTenantFromAuth;
+use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\EnsureTenantMatchesUser;
+use App\Http\Middleware\ResolveTenant;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,7 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'tenant' => SetTenantFromAuth::class,
+            'tenant' => ResolveTenant::class,
+            'tenant.match' => EnsureTenantMatchesUser::class,
+            'admin' => EnsureAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

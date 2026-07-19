@@ -19,10 +19,18 @@ class TenantFactory extends Factory
     public function definition(): array
     {
         $name = fake()->unique()->company();
+        $slug = Str::slug($name).'-'.fake()->unique()->numerify('###');
 
         return [
             'name' => $name,
-            'slug' => Str::slug($name).'-'.fake()->unique()->numerify('###'),
+            'slug' => $slug,
+            'domain' => $slug.'.test',
+            'status' => 'active',
         ];
+    }
+
+    public function suspended(): static
+    {
+        return $this->state(fn () => ['status' => 'suspended']);
     }
 }

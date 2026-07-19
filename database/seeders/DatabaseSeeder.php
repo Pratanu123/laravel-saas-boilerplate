@@ -13,17 +13,25 @@ class DatabaseSeeder extends Seeder
         $this->call([
             TenantSeeder::class,
             RoleSeeder::class,
+            PlanSeeder::class,
         ]);
 
         $tenant = Tenant::query()->where('slug', 'acme')->firstOrFail();
 
-        $user = User::factory()->create([
+        $admin = User::factory()->create([
             'tenant_id' => $tenant->id,
             'name' => 'Test User',
             'email' => 'test@example.com',
             'password' => 'password',
         ]);
+        $admin->assignRole(['admin', 'platform_admin']);
 
-        $user->assignRole('admin');
+        $member = User::factory()->create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Acme Member',
+            'email' => 'member@example.com',
+            'password' => 'password',
+        ]);
+        $member->assignRole('user');
     }
 }

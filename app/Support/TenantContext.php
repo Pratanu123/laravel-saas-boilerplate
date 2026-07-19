@@ -9,14 +9,28 @@ class TenantContext
 {
     private ?Tenant $tenant = null;
 
+    private bool $bypassed = false;
+
     public function set(Tenant $tenant): void
     {
         $this->tenant = $tenant;
+        $this->bypassed = false;
     }
 
     public function clear(): void
     {
         $this->tenant = null;
+        $this->bypassed = false;
+    }
+
+    public function bypass(bool $bypass = true): void
+    {
+        $this->bypassed = $bypass;
+    }
+
+    public function isBypassed(): bool
+    {
+        return $this->bypassed;
     }
 
     public function get(): ?Tenant

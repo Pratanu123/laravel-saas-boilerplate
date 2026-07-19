@@ -12,7 +12,7 @@ class RoleSeeder extends Seeder
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        foreach (['admin', 'user'] as $role) {
+        foreach (['platform_admin', 'admin', 'user'] as $role) {
             Role::findOrCreate($role, 'web');
         }
     }
