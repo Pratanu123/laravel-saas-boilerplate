@@ -2,28 +2,32 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Passport\Passport;
 
 class AuthServiceProvider extends ServiceProvider
 {
     /**
-     * The policy mappings for the application.
-     *
      * @var array<class-string, class-string>
      */
-    protected $policies = [
-        // 'App\Models\Model' => 'App\Policies\ModelPolicy',
-    ];
+    protected $policies = [];
 
-    /**
-     * Register any authentication / authorization services.
-     */
-    public function boot()
+    public function boot(): void
     {
         $this->registerPolicies();
 
-        // If using Passport v11 or later, register routes in routes/api.php instead of here.
-        // Passport::routes();
+        Passport::tokensExpireIn(now()->addDays(15));
+        Passport::refreshTokensExpireIn(now()->addDays(30));
+        Passport::personalAccessTokensExpireIn(now()->addMonths(6));
+
+        Gate::define('viewApiDocs', function (?User $user = null): bool {
+            if (app()->environment(['local', 'testing'])) {
+                return true;
+            }
+
+            return $user?->hasAnyRole(['admin', 'platform_admin']) ?? false;
+        });
     }
 }
